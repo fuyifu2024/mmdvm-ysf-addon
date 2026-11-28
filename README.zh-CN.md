@@ -468,13 +468,15 @@ OLED（可选，I2C）◄── oled_display.py ◄── /var/log/mmdvm 日志
 - `g4klx/DMRGateway`（仅启用 DMR 时）
 - `F4FXL/DStarGateway`（仅启用 D-Star 时）
 
-对 YSFGateway 应用两个补丁：
+对 YSFGateway 应用以下补丁：
 
 1. **`0001-ysfgateway-optional-mqtt.patch`** — 上游 YSFGateway 在本地没有 MQTT
    broker 时会退出；补丁让它继续运行。
 2. **`0002-ysfgateway-ifstream-hosts.patch`** — 上游用 `std::fstream`（读写）打开
    hosts 文件，root 只读的 `/etc/mmdvm/YSFHosts.json` 会触发 `EACCES`；补丁改用
    `std::ifstream`。
+3. **`0003-ysfgateway-wake-on-udp.patch`** — Linux 下收到 UDP 数据就唤醒网关，
+   空闲时仍按原间隔处理定时器。
 
 `upstream.lock` 记录固定提交的 URL 和 SHA-256。更新上游时应同时更新提交和校验和，
 并重新验证补丁。

@@ -1,0 +1,76 @@
+--- a/YSFGateway/UDPSocket.h
++++ b/YSFGateway/UDPSocket.h
+@@ -54,6 +54,10 @@
+ 
+ 	void close();
+ 
++#if defined(__linux__)
++	int nativeHandle() const { return m_fd; }
++#endif
++
+ 	static void startup();
+ 	static void shutdown();
+ 
+--- a/YSFGateway/YSFNetwork.h
++++ b/YSFGateway/YSFNetwork.h
+@@ -51,6 +51,11 @@
+ 
+ 	void clock(unsigned int ms);
+ 
++#if defined(__linux__)
++	int socketHandle() const { return m_socket.nativeHandle(); }
++	bool hasPendingData() const { return !m_buffer.isEmpty(); }
++#endif
++
+ private:
+ 	CUDPSocket                 m_socket;
+ 	bool                       m_debug;
+--- a/YSFGateway/FCSNetwork.h
++++ b/YSFGateway/FCSNetwork.h
+@@ -58,6 +58,11 @@
+ 
+ 	void clock(unsigned int ms);
+ 
++#if defined(__linux__)
++	int socketHandle() const { return m_socket.nativeHandle(); }
++	bool hasPendingData() const { return !m_buffer.isEmpty(); }
++#endif
++
+ 	void close();
+ 
+ private:
+--- a/YSFGateway/YSFGateway.cpp
++++ b/YSFGateway/YSFGateway.cpp
+@@ -459,8 +459,31 @@
+ 			m_linkType = LINK_TYPE::NONE;
+ 		}
+ 
+-		if (ms < 5U)
++		if (ms < 5U) {
++#if defined(__linux__)
++			// clock() may already have pulled a datagram into a user-space queue.
++			// Dispatch it before waiting for another socket readiness event.
++			if (rptNetwork.hasPendingData() ||
++			    (m_ysfNetwork != nullptr && m_ysfNetwork->hasPendingData()) ||
++			    (m_fcsNetwork != nullptr && m_fcsNetwork->hasPendingData()))
++				continue;
++
++			// Negative descriptors are ignored by poll. Keep the idle timeout
++			// so the existing timers still run when no packets arrive.
++			pollfd sockets[] = {
++				{rptNetwork.socketHandle(), POLLIN, 0},
++				{m_ysfNetwork != nullptr ? m_ysfNetwork->socketHandle() : -1, POLLIN, 0},
++				{m_fcsNetwork != nullptr ? m_fcsNetwork->socketHandle() : -1, POLLIN, 0}
++			};
++			const int ready = ::poll(sockets, sizeof(sockets) / sizeof(sockets[0]), 5);
++			if (ready == 0 || (ready < 0 && errno == EINTR))
++				continue;
++			if (ready > 0 && ((sockets[0].revents | sockets[1].revents | sockets[2].revents) & POLLIN))
++				continue;
++			// Errors without readable data must not turn the loop into a spin.
++#endif
+ 			CThread::sleep(5U);
++		}
+ 	}
+ 
+ 	LogInfo("YSFGateway is stopping");

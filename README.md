@@ -498,13 +498,15 @@ boot config; review any MMDVM-specific settings manually. It does **not** remove
 - `g4klx/DMRGateway` (only when DMR is enabled)
 - `F4FXL/DStarGateway` (only when D-Star is enabled)
 
-It applies two patches to YSFGateway:
+It applies these patches to YSFGateway:
 
 1. **`0001-ysfgateway-optional-mqtt.patch`** — upstream YSFGateway exits when no local
    MQTT broker is available; the patch lets it continue without MQTT.
 2. **`0002-ysfgateway-ifstream-hosts.patch`** — upstream used `std::fstream` (read/write)
    for the hosts file; a root-owned read-only `/etc/mmdvm/YSFHosts.json` caused `EACCES`.
    The patch uses `std::ifstream`.
+3. **`0003-ysfgateway-wake-on-udp.patch`** — on Linux, incoming UDP traffic
+   wakes the gateway immediately. The idle timeout still services timers.
 
 `upstream.lock` records immutable commit URLs and SHA-256 checksums. To update
 upstream, change the revision and checksum together and re-test the patches.
