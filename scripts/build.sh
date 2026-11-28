@@ -174,6 +174,9 @@ fi
 if (( BUILD_DSTAR )); then
 	echo "== building DStarGateway (make -j$JOBS) =="
 	cd "$SRC/DStarGateway"
+	# Unsupported CCS commands should produce an empty string.
+	patch -p1 --batch --forward < "$REPO_DIR/patches/dstargateway/0001-initialize-ccs-output.patch" \
+		|| die "DStarGateway CCS patch does not apply"
 	# GCC 14+ treats the unchecked write() in DStarGateway's Daemon.cpp as an
 	# error under its own -Werror, and its stricter transitive includes leave
 	# some files without <cstdint>/<cstring>.  Keep other warnings fatal; work

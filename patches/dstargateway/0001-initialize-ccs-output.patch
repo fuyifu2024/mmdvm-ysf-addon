@@ -1,0 +1,9 @@
+--- a/DStarBase/DTMF.cpp
++++ b/DStarBase/DTMF.cpp
+@@ -216,5 +216,5 @@
+ 	std::string out("");
+-	char ostr[32];
++	char ostr[32]{};
+ 	switch (len) {
+ 		case 3U: {
+ 				// CCS7 for local repeater without band
