@@ -240,7 +240,7 @@ Copy `config.example.env` to `config.env` (ignored by git) and edit it.
 | `REFLECTOR_COUNTRY` | Reflector country prefix, e.g. `CN`. |
 | `REFLECTOR_NAME` | Reflector short name, e.g. `C4FM-TG46001` (without the country prefix). |
 | `REFLECTOR_STARTUP` | Full name, must equal `COUNTRY-NAME`, e.g. `CN-C4FM-TG46001`. |
-| `REFLECTOR_HOST` | Reflector IPv4 address or hostname. |
+| `REFLECTOR_HOST` | IPv4 address, hostname, or bare IPv6 address. An IPv6 literal selects IPv6-only reflector access. Set the port separately and omit brackets. The local modem link stays on 127.0.0.1. |
 | `REFLECTOR_PORT` | Reflector UDP port, `42000` for 46001. |
 | `REFLECTOR_DESC` / `HOTSPOT_NAME` / `HOTSPOT_DESC` | Display/description labels. |
 
