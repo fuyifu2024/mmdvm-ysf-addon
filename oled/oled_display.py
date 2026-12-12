@@ -14,7 +14,7 @@ OLED_SIZE, OLED_ROTATE and OLED_CONTRAST in config.env for other panels.
 Display (128x64):
   header bar:  LIVE CALLER            <your call sign>
   main:        callsign of the current/last speaker
-  region line: country inferred from the call-sign prefix + NET/RF + BER
+  region line: call-sign region + NET/RF + BER
   bottom:      link dot, reflector number, frequency, local clock
 
 128x32 and 64x48 use a compact three-line layout (header/call/region).
@@ -224,7 +224,8 @@ def _region(call: str) -> str:
         return "未知地区"
 
     special = [
-        ("VR2", "香港"), ("XX9", "澳门"), ("BV", "台湾"), ("BU", "台湾"), ("BX", "台湾"),
+        ("VR2", "香港"), ("XX9", "澳门"),
+        ("BV", "中国台湾"), ("BU", "中国台湾"), ("BX", "中国台湾"),
         ("A6", "阿联酋"), ("AP", "巴基斯坦"), ("A4", "阿曼"), ("A7", "卡塔尔"), ("A9", "巴林"),
         ("HL", "韩国"), ("DS", "韩国"), ("DT", "韩国"),
         ("6K", "韩国"), ("6L", "韩国"), ("6M", "韩国"), ("6N", "韩国"),
@@ -412,13 +413,17 @@ def _draw_mixed(draw, left: str, right: str, font_left, font_right, y: int,
     """Draw CJK text with a CJK font and the ASCII detail with DejaVu.
 
     The fallback CJK font does not cover the ASCII glyphs used here; mixing
-    the fonts avoids the tofu boxes after the country name.
+    the fonts avoids the tofu boxes after the region name.
     """
     width_left = draw.textlength(left, font=font_left)
     width_sep = draw.textlength(sep, font=font_right)
     width_right = draw.textlength(right, font=font_right)
     total = width_left + width_sep + width_right
     if total > WIDTH - 4:
+        if WIDTH == 64:
+            draw.text((WIDTH / 2, y - 3), left, font=font_left, fill=1, anchor="mm")
+            draw.text((WIDTH / 2, y + 6), right, font=font_right, fill=1, anchor="mm")
+            return
         right = _fit(draw, right, font_right, max(10, WIDTH - 4 - width_left - width_sep))
         width_right = draw.textlength(right, font=font_right)
         total = width_left + width_sep + width_right
