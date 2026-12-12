@@ -109,6 +109,7 @@ case "$PLATFORM" in
 		if command -v dtoverlay >/dev/null 2>&1 &&
 		   ! dtoverlay -l 2>/dev/null | grep -q 'uart0-pi5'; then
 			for overlay_dir in \
+				/boot/firmware/overlays \
 				/boot/firmware/current/overlays \
 				"/usr/lib/firmware/$(uname -r)/device-tree/overlays"; do
 				if [[ -e "$overlay_dir/uart0-pi5.dtbo" ]]; then

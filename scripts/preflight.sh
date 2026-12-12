@@ -174,7 +174,8 @@ fi
 
 if [[ "$PLATFORM" == "pi5" ]]; then
 	section "Pi 5 UART overlay"
-	if [[ -e /boot/firmware/current/overlays/uart0-pi5.dtbo ||
+	if [[ -e /boot/firmware/overlays/uart0-pi5.dtbo ||
+	      -e /boot/firmware/current/overlays/uart0-pi5.dtbo ||
 	      -e "/usr/lib/firmware/$(uname -r)/device-tree/overlays/uart0-pi5.dtbo" ]]; then
 		ok "uart0-pi5 overlay is available"
 	else

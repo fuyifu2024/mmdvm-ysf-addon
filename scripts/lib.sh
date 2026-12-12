@@ -98,9 +98,11 @@ detect_oled() {
 		return 2
 	fi
 	# Retry because a running display can briefly NAK a probe.
-	local attempt
+	local attempt result
+	# Read the complete probe before matching to avoid SIGPIPE under pipefail.
 	for attempt in 1 2 3; do
-		if i2cdetect -y "$bus" 2>/dev/null | grep -qi "$hex"; then
+		if result="$(i2cdetect -y "$bus" "0x$hex" "0x$hex" 2>/dev/null)" &&
+		   grep -iqw "$hex" <<< "$result"; then
 			return 0
 		fi
 		sleep 0.2
