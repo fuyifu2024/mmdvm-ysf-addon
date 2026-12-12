@@ -190,6 +190,7 @@ def import_existing_install(etc: Path = ETC_DIR,
     _set_if(values, "CALLSIGN", ini_get(host_ini, "General", "Callsign")
             or ini_get(ysf_ini, "General", "Callsign")
             or oled_env.get("OWN_CALL", ""))
+    _set_if(values, "YSF_JITTER_MAX_MS", ini_get(ysf_ini, "YSF Network", "JitterMaxMs"))
     _set_if(values, "SUFFIX", ini_get(ysf_ini, "General", "Suffix"))
     _set_if(values, "MODEM_PORT",
             system_env.get("MODEM_PORT", "") or ini_get(host_ini, "Modem", "UARTPort"))

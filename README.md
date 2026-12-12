@@ -623,3 +623,26 @@ This repository's scripts, templates and OLED code are released under **GPL-2.0*
 upstream patches remain subject to their original GPLv2 terms. See [LICENSE](LICENSE).
 
 Author / maintainer: **BI2RIP**. Not affiliated with Yaesu, G4KLX, CA6JAU, F4FXL or WPSD.
+
+## YSF downlink buffering and reconnect (0.4.4)
+
+Set `YSF_JITTER_MAX_MS=300` in `config.env` and run `./mmdvm update --no-pull`
+to rebuild and apply. The range is 0–600 ms. Zero (default) forwards immediately.
+This setting follows the gateway across room changes. Set it to zero for stable links.
+
+Playout starts at the configured delay and forwards one frame every 100 ms.
+It reorders and deduplicates queued frames and skips missing slots. After a clean
+transmission the next delay falls by 25 ms to a floor of 100 ms or the configured
+limit, whichever is lower. Gaps, late events or timeouts raise it by 100 ms up to
+the limit. Buffering adds receive latency and cannot reconstruct lost audio.
+Uplink traffic bypasses the queue.
+
+Check `./mmdvm status` for recent YSF playout logs. Missing counts skipped slots,
+late counts stale packets or delayed playback events, duplicates counts queued
+repeats, timeout indicates a missing end marker and next is the next delay in ms.
+These counters do not measure end-to-end packet loss.
+
+Generated YSF configurations enable Reconnect. The gateway retries the startup
+room after about 30 seconds without replies or data. Healthy polls keep a quiet
+room connected. Manual disconnects do not trigger retries. Run `make test-ysf`
+after building to exercise loopback reordering, duplicates, gaps and recovery.

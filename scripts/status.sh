@@ -54,7 +54,7 @@ pgrep -af 'oled_display.py' 2>/dev/null | head -2 || true
 
 section "gateway link"
 if [[ -r /var/log/mmdvm/ysfgateway.log ]]; then
-	grep -E 'Loaded [0-9]+ YSF reflectors|Linked to|Link successful|Unable to load|Link lost' \
+	grep -E 'Loaded [0-9]+ YSF reflectors|Linked to|Link successful|Unable to load|Link lost|YSF heartbeat timeout|YSF playout:|YSF downlink jitter' \
 		/var/log/mmdvm/ysfgateway.log | tail -8
 else
 	echo "  cannot read /var/log/mmdvm/ysfgateway.log (try sudo)"

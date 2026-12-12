@@ -39,10 +39,12 @@ Suffix=Y
 [Network]
 Startup=@REFLECTOR_STARTUP@
 InactivityTimeout=0
+Reconnect=1
 Revert=0
 Debug=0
 
 [YSF Network]
+JitterMaxMs=@YSF_JITTER_MAX_MS@
 Enable=1
 Port=42000
 Hosts=/etc/mmdvm/YSFHosts.json
