@@ -215,7 +215,7 @@ def import_existing_install(etc: Path = ETC_DIR,
         _set_if(values, "REFLECTOR_COUNTRY", str(ref.get("country", "")))
         _set_if(values, "REFLECTOR_NAME", str(ref.get("name", "")))
         _set_if(values, "REFLECTOR_DESC", str(ref.get("description", "")))
-        _set_if(values, "REFLECTOR_HOST", str(ref.get("ipv4") or ""))
+        _set_if(values, "REFLECTOR_HOST", str(ref.get("ipv4") or ref.get("ipv6") or ""))
         _set_if(values, "REFLECTOR_PORT", str(ref.get("port", "")))
         if ref.get("country") and ref.get("name"):
             values.setdefault("REFLECTOR_STARTUP",

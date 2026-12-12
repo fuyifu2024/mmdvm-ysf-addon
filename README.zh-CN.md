@@ -224,7 +224,7 @@ make version
 | `REFLECTOR_COUNTRY` | 反射器国家前缀，例如 `CN`。 |
 | `REFLECTOR_NAME` | 反射器短名，例如 `C4FM-TG46001`（不含国家前缀）。 |
 | `REFLECTOR_STARTUP` | 完整名，必须等于 `COUNTRY-NAME`，例如 `CN-C4FM-TG46001`。 |
-| `REFLECTOR_HOST` | 反射器 IPv4 地址或主机名。 |
+| `REFLECTOR_HOST` | 支持 IPv4 地址、主机名或纯 IPv6 地址。填写 IPv6 地址时不要加方括号，端口单独设置。此时仅通过 IPv6 连接反射器，本机热点板链路仍走 127.0.0.1。 |
 | `REFLECTOR_PORT` | 反射器 UDP 端口，46001 用 `42000`。 |
 | `REFLECTOR_DESC` / `HOTSPOT_NAME` / `HOTSPOT_DESC` | 显示/描述标签。 |
 

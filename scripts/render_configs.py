@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import ast
 import glob
+import ipaddress
 import json
 import os
 import re
@@ -230,8 +231,17 @@ def validate(values: dict[str, str]) -> dict[str, object]:
         raise ConfigError("REFLECTOR_STARTUP must fit in 16 characters")
 
     host = require(values, "REFLECTOR_HOST")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}", host):
-        raise ConfigError("REFLECTOR_HOST must be an IPv4 address or hostname")
+    if ":" in host:
+        try:
+            addr = ipaddress.IPv6Address(host)
+        except ValueError as exc:
+            raise ConfigError("REFLECTOR_HOST requires a bare IPv6 address without brackets or port") from exc
+        if (addr.ipv4_mapped or addr.scope_id or addr.is_unspecified
+                or addr.is_multicast or addr.is_link_local):
+            raise ConfigError("REFLECTOR_HOST requires an unscoped IPv6 unicast address")
+        host = str(addr)
+    elif not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}", host):
+        raise ConfigError("REFLECTOR_HOST must be an IPv4 address, IPv6 address or hostname")
 
     try:
         port = int(require(values, "REFLECTOR_PORT"))
@@ -471,6 +481,7 @@ def render(values: dict[str, object], output: Path, platform: str) -> list[Path]
         (etc / "DStarGateway.cfg").write_text(dstar_cfg, encoding="utf-8")
         written.append(etc / "DStarGateway.cfg")
 
+    host = str(values["host"])
     hosts = {
         "reflectors": [
             {
@@ -481,8 +492,8 @@ def render(values: dict[str, object], output: Path, platform: str) -> list[Path]
                 "user_count": "000",
                 "description": str(values["description"]),
                 "port": int(values["port"]),
-                "ipv4": str(values["host"]),
-                "ipv6": None,
+                "ipv4": None if ":" in host else host,
+                "ipv6": host if ":" in host else None,
             }
         ]
     }
@@ -546,10 +557,12 @@ def main() -> int:
         values["modem_port"] = resolved_port
 
     if not args.quiet:
+        host = str(values["host"])
+        endpoint = f"[{host}]" if ":" in host else host
         print(f"platform: {platform}")
         print(
             f"config OK: {values['callsign']} / {values['frequency_label']} MHz / "
-            f"{values['startup']} ({values['host']}:{values['port']})"
+            f"{values['startup']} ({endpoint}:{values['port']})"
         )
         print(f"modem: {values['modem_port']} @ {values['modem_baud']} baud")
         print(
