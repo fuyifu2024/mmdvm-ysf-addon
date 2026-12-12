@@ -111,7 +111,7 @@
  
 --- /dev/null
 +++ b/YSFGateway/YSFPlayout.h
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,145 @@
 +#pragma once
 +#include <algorithm>
 +#include <array>
@@ -172,6 +172,9 @@
 +			clearCall();
 +		}
 +		if (!active) {
++			// An orphan end marker must not occupy the next call's first slot.
++			if (data[34] & 1)
++				return;
 +			next = seq;
 +			due = now + Ms(delay);
 +			if (!tail.empty())

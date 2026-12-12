@@ -107,8 +107,12 @@ Enable=0
                 # own, without any restart or intervention from systemd.
                 time.sleep(31)
                 room.sendto(b'YSFPN0CALL    ', downlink)
-                room.sendto(frame(30, True), downlink)
-                assert receive(host) == frame(30, True)
+                # A lingering end marker can share the next first sequence.
+                room.sendto(frame(0, True), downlink)
+                room.sendto(frame(0), downlink)
+                room.sendto(frame(1, True), downlink)
+                assert receive(host) == frame(0)
+                assert receive(host) == frame(1, True)
         finally:
             proc.terminate()
             log = proc.communicate(timeout=5)[0]
