@@ -40,6 +40,8 @@ Name=BI2RIP YSF Hotspot
 Description=MMDVM YSF add-on
 [Network]
 Startup=CN-C4FM-TG46001
+[YSF Network]
+JitterMaxMs=300
 """
 
 HOSTS = """\
@@ -156,6 +158,7 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(values["FREQUENCY"], "144.3000")
             self.assertEqual(values["MODEM_PORT"], "/dev/ttyAMA0")
             self.assertEqual(values["REFLECTOR_ID"], "46001")
+            self.assertEqual(values["YSF_JITTER_MAX_MS"], "300")
             self.assertEqual(values["REFLECTOR_STARTUP"], "CN-C4FM-TG46001")
             self.assertEqual(values["REFLECTOR_HOST"], "222.128.4.82")
             self.assertEqual(values["OLED_CONTROLLER"], "sh1106")

@@ -64,3 +64,7 @@ test:
 
 clean:
 	rm -rf build
+
+.PHONY: test-ysf
+test-ysf:
+	python3 tests/ysf_playout.py build/bin/YSFGateway

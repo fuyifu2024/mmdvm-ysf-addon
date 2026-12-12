@@ -1,0 +1,256 @@
+--- a/YSFGateway/Conf.cpp
++++ b/YSFGateway/Conf.cpp
+@@ -254,4 +254,6 @@
+ 			else if (::strcmp(key, "InactivityTimeout") == 0)
+ 				m_networkInactivityTimeout = (unsigned int)::atoi(value);
++			else if (::strcmp(key, "Reconnect") == 0)
++				m_networkReconnect = ::atoi(value) == 1;
+ 			else if (::strcmp(key, "Revert") == 0)
+ 				m_networkRevert = ::atoi(value) == 1;
+@@ -263,4 +265,8 @@
+ 			else if (::strcmp(key, "Port") == 0)
+ 				m_ysfNetworkPort = (unsigned short)::atoi(value);
++			else if (::strcmp(key, "JitterMaxMs") == 0) {
++				long ms = ::strtol(value, nullptr, 10);
++				m_ysfJitter = ms >= 0 && ms <= 600 ? int(ms) : 0;
++			}
+ 			else if (::strcmp(key, "Hosts") == 0)
+ 				m_ysfNetworkHosts = value;
+--- a/YSFGateway/Conf.h
++++ b/YSFGateway/Conf.h
+@@ -84,4 +84,5 @@
+ 	// The YSF Network section
+ 	bool         getYSFNetworkEnabled() const;
++	int getYSFJitter() const { return m_ysfJitter; }
+ 	unsigned short getYSFNetworkPort() const;
+ 	std::string  getYSFNetworkHosts() const;
+@@ -155,4 +156,5 @@
+ 
+ 	bool         m_ysfNetworkEnabled;
++	int m_ysfJitter = 0;
+ 	unsigned short m_ysfNetworkPort;
+ 	std::string  m_ysfNetworkHosts;
+--- a/YSFGateway/YSFGateway.cpp
++++ b/YSFGateway/YSFGateway.cpp
+@@ -27,4 +27,5 @@
+ #include "Utils.h"
+ #include "Log.h"
++#include "YSFPlayout.h"
+ #include "GitVersion.h"
+ 
+@@ -305,4 +306,8 @@
+ 	bool revert = m_conf.getNetworkRevert();
+ 	bool reconnect = m_conf.getNetworkReconnect();
++	// Six missed 5 s heartbeats. Only the configured startup link is
++	// retried; manual unlink and room changes must remain intentional.
++	if (reconnect && !m_startup.empty() && m_fcsNetwork == nullptr)
++		m_lostTimer.setTimeout(30U);
+ 	bool wiresXCommandPassthrough = m_conf.getWiresXCommandPassthrough();
+ 
+@@ -317,4 +322,9 @@
+ 	writeJSONStatus("YSFGateway is starting");
+ 
++	const int jitter = m_conf.getYSFJitter();
++	YSFPlayout playout(jitter);
++	std::string playoutLink;
++	if (jitter)
++		LogInfo("YSF downlink jitter buffer enabled, maximum %d ms", jitter);
+ 	while (!m_killed) {
+ 		unsigned char buffer[200U];
+@@ -367,13 +377,24 @@
+ 
+ 		if (m_ysfNetwork != nullptr) {
+-			while (m_ysfNetwork->read(buffer) > 0U) {
++			if (jitter && (m_linkType != LINK_TYPE::YSF || playoutLink != m_current || m_wiresX->isBusy())) {
++				playout.reset();
++				playoutLink = m_current;
++			}
++			unsigned int received;
++			while ((received = m_ysfNetwork->read(buffer)) > 0U) {
+ 				if (m_linkType == LINK_TYPE::YSF) {
+ 					// Only pass through YSF data packets
+-					if (::memcmp(buffer + 0U, "YSFD", 4U) == 0 && !m_wiresX->isBusy())
+-						rptNetwork.write(buffer);
++					if (received == 155U && ::memcmp(buffer, "YSFD", 4U) == 0 && !m_wiresX->isBusy()) {
++						if (jitter)
++							playout.push(buffer, std::chrono::steady_clock::now());
++						else
++							rptNetwork.write(buffer);
++					}
+ 
+ 					m_lostTimer.start();
+ 				}
+ 			}
++			if (jitter)
++				playout.tick(std::chrono::steady_clock::now(), [&](unsigned char* frame) { rptNetwork.write(frame); });
+ 		}
+ 
+@@ -442,8 +463,12 @@
+ 		m_lostTimer.clock(ms);
+ 		if (m_lostTimer.isRunning() && m_lostTimer.hasExpired()) {
++			const bool retryStartup = reconnect && m_linkType == LINK_TYPE::YSF &&
++			                          !m_startup.empty() && m_current == m_startup;
+ 			if (m_linkType == LINK_TYPE::YSF) {
+ 				LogWarning("Link has failed, polls lost");
+ 				writeJSONFailed("timer", m_current);
+-				m_wiresX->processDisconnect();
++				// A retry must not inject a WIRES-X disconnect into RF.
++				if (!retryStartup)
++					m_wiresX->processDisconnect();
+ 				m_ysfNetwork->clearDestination();
+ 			}
+@@ -458,4 +483,9 @@
+ 			m_lostTimer.stop();
+ 			m_linkType = LINK_TYPE::NONE;
++			if (retryStartup) {
++				playout.reset();
++				LogMessage("YSF heartbeat timeout, retrying startup reflector");
++				startupLinking("timer");
++			}
+ 		}
+ 
+--- /dev/null
++++ b/YSFGateway/YSFPlayout.h
+@@ -0,0 +1,142 @@
++#pragma once
++#include <algorithm>
++#include <array>
++#include <chrono>
++#include <cstring>
++#include <map>
++#include <deque>
++
++// One YSFD frame contains 100 ms. Keep a bounded window in extended
++// sequence space; never synthesize audio or repeat a missing frame.
++class YSFPlayout {
++	using Frame = std::array<unsigned char, 155>;
++	using Clock = std::chrono::steady_clock;
++	using Time = Clock::time_point;
++	using Ms = std::chrono::milliseconds;
++	std::map<int, Frame> frames;
++	Time due{}, last{};
++	std::deque<std::pair<Time, Frame>> tail;
++	int next = 0;
++	bool active = false;
++	std::array<unsigned char, 10> source{};
++	const int limit;
++	int delay;
++	unsigned int gaps = 0, late = 0, repeats = 0;
++
++public:
++	explicit YSFPlayout(int ms) : limit(ms), delay(ms) {}
++
++	void reset() {
++		tail.clear();
++		clearCall();
++	}
++
++private:
++	void clearCall() {
++		frames.clear();
++		active = false;
++		gaps = late = repeats = 0;
++	}
++
++public:
++	void push(const unsigned char* data, Time now) {
++		const int seq = data[34] >> 1;
++		if (active && now - last >= Ms(1500))
++			finish(true);
++		const bool changed = std::memcmp(data + 4, source.data(), 10) != 0;
++		const bool ended = !frames.empty() && (frames.rbegin()->second[34] & 1);
++		// Preserve a queued ending on rapid handoff, including a new
++		// transmission from the same repeater. Zero can also be wrap.
++		const int ahead = (seq + 128 - (next & 127)) & 127;
++		if (active && ended && (changed || (seq == 0 && next + ahead > frames.rbegin()->first))) {
++			for (const auto& entry : frames) {
++				if (tail.size() < 12)
++					tail.emplace_back(due + Ms(100 * (entry.first - next)), entry.second);
++			}
++			finish(false);
++		} else if (active && changed) {
++			clearCall();
++		}
++		if (!active) {
++			next = seq;
++			due = now + Ms(delay);
++			if (!tail.empty())
++				due = std::max(due, tail.back().first + Ms(100));
++			std::copy_n(data + 4, 10, source.begin());
++			active = true;
++		}
++		int delta = (seq + 128 - (next & 127)) & 127;
++		if (delta >= 64) {
++			++late;
++			return;
++		}
++		// Resynchronise after a large discontinuity instead of queuing
++		// seconds of stale audio. Normal sequence wrap needs no reset.
++		if (delta > limit / 100 + 4) {
++			frames.clear();
++			gaps += delta;
++			next += delta;
++			delta = 0;
++			due = now + Ms(delay);
++		}
++		auto slot = frames.try_emplace(next + delta);
++		if (!slot.second) {
++			++repeats;
++			return;
++		}
++		std::copy_n(data, 155, slot.first->second.begin());
++		last = now;
++	}
++
++	template<class Send>
++	void tick(Time now, Send send) {
++		if (!tail.empty()) {
++			if (now >= tail.front().first) {
++				send(tail.front().second.data());
++				tail.pop_front();
++			}
++			return;
++		}
++		if (!active || now < due)
++			return;
++		if (frames.empty()) {
++			if (now - last >= Ms(1500))
++				finish(true);
++			return;
++		}
++		auto it = frames.begin();
++		if (it->first > next) {
++			// Allow a reordered packet until its slot, then skip it.
++			++gaps;
++			++next;
++			due += Ms(100);
++			return;
++		}
++		const bool end = (it->second[34] & 1) != 0;
++		send(it->second.data());
++		frames.erase(it);
++		++next;
++		// Preserve cadence without accumulating poll rounding error.
++		// After starvation do not dump a burst into the modem.
++		if (now > due + Ms(20)) {
++			++late;
++			due = now;
++		}
++		due += Ms(100);
++		if (end)
++			finish(false);
++	}
++
++private:
++	void finish(bool timeout) {
++		// Adapt only between transmissions. Keep at least one frame
++		// of headroom unless the configured ceiling is lower.
++		if (timeout || gaps || late)
++			delay = std::min(limit, delay + 100);
++		else
++			delay = std::max(std::min(limit, 100), delay - 25);
++		LogInfo("YSF playout: missing=%u late=%u duplicates=%u timeout=%u next=%d ms",
++		        gaps, late, repeats, unsigned(timeout), delay);
++		clearCall();
++	}
++};

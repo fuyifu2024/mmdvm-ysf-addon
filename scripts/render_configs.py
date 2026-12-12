@@ -198,6 +198,10 @@ def validate(values: dict[str, str]) -> dict[str, object]:
     frequency_hz = int(round(frequency * 1_000_000))
     frequency_label = f"{frequency:.3f}"
 
+    jitter = values.get("YSF_JITTER_MAX_MS", "0").strip()
+    if not re.fullmatch(r"[0-9]{1,3}", jitter) or int(jitter) > 600:
+        raise ConfigError("YSF_JITTER_MAX_MS must be an integer from 0 to 600")
+
     reflector_id = require(values, "REFLECTOR_ID")
     if not re.fullmatch(r"[0-9]{1,5}", reflector_id):
         raise ConfigError("REFLECTOR_ID must be 1-5 digits")
@@ -374,6 +378,7 @@ def validate(values: dict[str, str]) -> dict[str, object]:
         "name": name,
         "startup": startup,
         "description": description,
+        "ysf_jitter": int(jitter),
         "host": host,
         "port": port,
         "hotspot_name": hotspot_name,
@@ -425,6 +430,7 @@ def render(values: dict[str, object], output: Path, platform: str) -> list[Path]
         "SUFFIX": str(values["suffix"]),
         "FREQUENCY_HZ": str(values["frequency_hz"]),
         "FREQUENCY_LABEL": str(values["frequency_label"]),
+        "YSF_JITTER_MAX_MS": str(values["ysf_jitter"]),
         "REFLECTOR_STARTUP": str(values["startup"]),
         "HOTSPOT_NAME": str(values["hotspot_name"]),
         "HOTSPOT_DESC": str(values["hotspot_desc"]),
